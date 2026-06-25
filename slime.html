@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B0E15">
+<title>slime. — asmr simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0E15;
+    --panel: rgba(20,26,42,0.6);
+    --text-soft:#8A93A8;
+    --text-faint:#5C6478;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0;
+    width:100%; height:100%;
+    width:100vw; height:100vh;
+    width:100dvw; height:100dvh;
+    background:var(--bg); overflow:hidden;
+    font-family:'Quicksand', system-ui, sans-serif;
+    -webkit-user-select:none; user-select:none;
+  }
+  canvas{
+    display:block; position:fixed;
+    top:0; left:0;
+    width:100vw; height:100vh;
+    width:100dvw; height:100dvh;
+    touch-action:none;
+  }
+  .label{
+    position:fixed;
+    top: max(18px, env(safe-area-inset-top));
+    left:20px;
+    color:var(--text-soft);
+    font-weight:600;
+    font-size:15px;
+    letter-spacing:0.02em;
+    pointer-events:none;
+    opacity:0.85;
+    z-index:5;
+  }
+
+  /* ---- intro overlay ---- */
+  #intro{
+    position:fixed; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px;
+    background:var(--bg);
+    z-index:50;
+    transition: opacity 0.5s ease;
+  }
+  #intro.hide{ opacity:0; pointer-events:none; }
+  .jaricon{
+    width:96px; height:96px;
+    border:2px solid rgba(255,255,255,0.16);
+    border-radius:18px;
+    position:relative;
+    overflow:hidden;
+    background: rgba(255,255,255,0.02);
+  }
+  .jaricon::after{
+    content:'';
+    position:absolute;
+    left:8%; right:8%; bottom:10%;
+    height:38%;
+    border-radius:10px;
+    background:#B8A4E3;
+    opacity:0.85;
+    animation: jiggle 2.4s ease-in-out infinite;
+  }
+  @keyframes jiggle{
+    0%,100%{ transform: scaleX(1) scaleY(1); }
+    50%{ transform: scaleX(1.08) scaleY(0.92); }
+  }
+  #introText{
+    color:var(--text-soft);
+    font-size:15px;
+    letter-spacing:0.04em;
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse{ 0%,100%{opacity:0.55;} 50%{opacity:1;} }
+
+  /* ---- dock ---- */
+  .dock{
+    position:fixed;
+    left:50%;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+    padding:10px 16px;
+    border-radius:22px;
+    background:var(--panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border:1px solid rgba(255,255,255,0.06);
+    z-index:5;
+  }
+  .row{ display:flex; align-items:center; gap:14px; }
+  .swatch{
+    width:24px; height:24px;
+    border-radius:50%;
+    border:2px solid rgba(255,255,255,0.18);
+    background: var(--c);
+    padding:0;
+    cursor:pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .swatch.active{ border-color:rgba(255,255,255,0.85); transform:scale(1.14); }
+
+  .seg{
+    display:flex;
+    background:rgba(255,255,255,0.05);
+    border-radius:14px;
+    padding:3px;
+    gap:2px;
+  }
+  .seg button{
+    border:none; background:transparent;
+    color:var(--text-soft);
+    font-family:'Quicksand', sans-serif;
+    font-size:11.5px; font-weight:600;
+    letter-spacing:0.02em;
+    padding:6px 10px;
+    border-radius:11px;
+    cursor:pointer;
+  }
+  .seg button.active{ background:rgba(255,255,255,0.14); color:#fff; }
+
+  .divider{ width:1px; height:18px; background:rgba(255,255,255,0.12); }
+  .iconbtn{
+    width:28px; height:28px;
+    border-radius:50%;
+    border:none;
+    background:transparent;
+    color:var(--text-soft);
+    font-size:15px;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div class="label">slime.</div>
+
+<div id="intro">
+  <div class="jaricon"></div>
+  <div id="introText">tap to pour</div>
+</div>
+
+<div class="dock">
+  <div class="row">
+    <button class="swatch active" data-r="184" data-g="164" data-b="227" style="--c:#B8A4E3" aria-label="lavender"></button>
+    <button class="swatch" data-r="143" data-g="212" data-b="193" style="--c:#8FD4C1" aria-label="sea glass"></button>
+    <button class="swatch" data-r="227" data-g="168" data-b="184" style="--c:#E3A8B8" aria-label="dusty rose"></button>
+    <button class="swatch" data-r="240" data-g="196" data-b="155" style="--c:#F0C49B" aria-label="moon peach"></button>
+  </div>
+  <div class="row">
+    <div class="seg">
+      <button id="texSmooth" class="active">Smooth</button>
+      <button id="texCrunch">Crunchy</button>
+    </div>
+    <div class="divider"></div>
+    <button class="iconbtn" id="muteBtn" aria-label="mute">🔈</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- tunables ----------
+  const N_POINTS         = 24;
+  const RETURN_RATE      = 0.013;   // how fast the body relaxes back to rest (lower = thicker/slower)
+  const POUR_RATE        = 0.045;   // faster relax used only during the pour-in
+  const POUR_DURATION    = 1700;
+  const PULL_RATE        = 0.15;    // how immediately slime follows a dragging finger (lower = heavier)
+  const TOUCH_RADIUS_RAT = 1.05;
+  const BREATHE_AMP      = 0.014;
+  const BREATHE_PERIOD_MS= 6800;
+  const COLOR_LERP       = 0.05;
+  const SNAP_LAG_RATIO   = 1.05;    // finger-vs-anchor lag (x baseRadius) that snaps a pulled string
+  const STRING_VISIBLE_R = 0.20;    // lag (x baseRadius) at which a visible pull string starts showing
+  const SAG_AMOUNT       = 0.07;    // gravity sag — bottom sits heavier/flatter than top
+
+  // ---------- canvas setup ----------
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let dpr = Math.max(1, window.devicePixelRatio || 1);
+  let W, H, centerX, centerY, baseRadius;
+  let points = [];
+  let flecks = [];
+  let droplets = [];
+  let dimples = [];
+  let pourStart = null;
+
+  function resize(){
+    dpr = Math.max(1, window.devicePixelRatio || 1);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width  = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width  = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    centerX = W / 2;
+    centerY = H / 2.05;
+    baseRadius = Math.min(W, H) * 0.34;
+    initPoints();
+    initFlecks();
+  }
+
+  function initPoints(){
+    const collapsed = pourStart === null; // before pour, sit collapsed at center
+    points = [];
+    for(let i=0;i<N_POINTS;i++){
+      const angle = (i/N_POINTS) * Math.PI*2;
+      const variance = 0.93 + Math.random()*0.14;
+      const sag = 1 + SAG_AMOUNT * Math.max(0, Math.sin(angle));
+      const restR = baseRadius * variance * sag;
+      const startR = collapsed ? 0 : restR;
+      points.push({
+        angle, restR,
+        x: centerX + startR*Math.cos(angle),
+        y: centerY + startR*Math.sin(angle),
+        anchored: false,
+        recoilUntil: 0
+      });
+    }
+  }
+
+  function initFlecks(){
+    flecks = [];
+    for(let i=0;i<34;i++){
+      const a = Math.random()*Math.PI*2;
+      const r = Math.sqrt(Math.random()) * 0.82;
+      flecks.push({ ux: Math.cos(a)*r, uy: Math.sin(a)*r, s: 0.7+Math.random()*0.9 });
+    }
+  }
+
+  window.addEventListener('resize', resize);
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', resize);
+  }
+  resize();
+
+  // ---------- color ----------
+  let current = {r:184,g:164,b:227};
+  let target  = {r:184,g:164,b:227};
+  function lerpColor(){
+    current.r += (target.r - current.r) * COLOR_LERP;
+    current.g += (target.g - current.g) * COLOR_LERP;
+    current.b += (target.b - current.b) * COLOR_LERP;
+  }
+  document.querySelectorAll('.swatch').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.swatch').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      target = { r:+btn.dataset.r, g:+btn.dataset.g, b:+btn.dataset.b };
+    });
+  });
+
+  // ---------- texture ----------
+  let texture = 'smooth';
+  const texSmooth = document.getElementById('texSmooth');
+  const texCrunch = document.getElementById('texCrunch');
+  texSmooth.addEventListener('click', ()=>{
+    texture = 'smooth';
+    texSmooth.classList.add('active'); texCrunch.classList.remove('active');
+  });
+  texCrunch.addEventListener('click', ()=>{
+    texture = 'crunchy';
+    texCrunch.classList.add('active'); texSmooth.classList.remove('active');
+  });
+
+  // ---------- audio (all procedural, no files) ----------
+  let audioCtx = null, masterGain = null, muted = false;
+
+  function ensureAudio(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.55;
+      masterGain.connect(audioCtx.destination);
+    }
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function noiseBuffer(duration){
+    const sr = audioCtx.sampleRate;
+    const len = Math.max(1, Math.floor(sr*duration));
+    const buf = audioCtx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+    return buf;
+  }
+
+  // thick, wet squelch — lowpass'd noise, longer & lower than a typical UI click
+  function playSquelch(intensity){
+    if(muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const dur = 0.15 + Math.random()*0.12;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer(dur);
+    src.playbackRate.value = 0.8 + Math.random()*0.35;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 220 + Math.random()*380;
+    filter.Q.value = 0.6 + Math.random()*0.8;
+    const gain = audioCtx.createGain();
+    const peak = Math.min(0.5, 0.07 + intensity*0.42);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(peak, t+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    src.start(t); src.stop(t+dur+0.02);
+    if(Math.random() < 0.12) setTimeout(playBubble, 40+Math.random()*120);
+    if(texture === 'crunchy' && Math.random() < 0.7) playCrackle();
+  }
+
+  function playBubble(){
+    if(muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    const f0 = 500 + Math.random()*350;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f0*1.8, t+0.08);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.14, t+0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t+0.11);
+    osc.connect(gain); gain.connect(masterGain);
+    osc.start(t); osc.stop(t+0.13);
+  }
+
+  function playCrackle(){
+    if(muted || !audioCtx) return;
+    const bursts = 2 + Math.floor(Math.random()*3);
+    for(let i=0;i<bursts;i++){
+      const delay = Math.random()*0.05;
+      const t = audioCtx.currentTime + delay;
+      const dur = 0.004 + Math.random()*0.006;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer(dur);
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1200 + Math.random()*1800;
+      filter.Q.value = 3;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.16 + Math.random()*0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t+dur);
+      src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+      src.start(t); src.stop(t+dur+0.01);
+    }
+  }
+
+  function playPress(){
+    if(muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, t);
+    osc.frequency.exponentialRampToValueAtTime(50, t+0.16);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.2, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t+0.19);
+    osc.connect(gain); gain.connect(masterGain);
+    osc.start(t); osc.stop(t+0.2);
+    playSquelch(0.25);
+  }
+
+  function playRelease(){
+    if(muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const dur = 0.16;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer(dur);
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(160, t);
+    filter.frequency.exponentialRampToValueAtTime(1600, t+dur);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.22, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    src.start(t); src.stop(t+dur+0.02);
+  }
+
+  // sharp high snap, paired with a low wet splat — the "string broke" moment
+  function playSnap(){
+    if(muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const dur = 0.02;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer(dur);
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 2200; filter.Q.value = 6;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.3, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    src.start(t); src.stop(t+dur+0.01);
+
+    const t2 = audioCtx.currentTime;
+    const dur2 = 0.22;
+    const src2 = audioCtx.createBufferSource();
+    src2.buffer = noiseBuffer(dur2);
+    const filter2 = audioCtx.createBiquadFilter();
+    filter2.type = 'lowpass'; filter2.frequency.value = 250;
+    const gain2 = audioCtx.createGain();
+    gain2.gain.setValueAtTime(0.32, t2);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t2+dur2);
+    src2.connect(filter2); filter2.connect(gain2); gain2.connect(masterGain);
+    src2.start(t2); src2.stop(t2+dur2+0.02);
+  }
+
+  function playPourIntro(){
+    if(muted) return;
+    const dur = 1.3;
+    const t = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer(dur);
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(900, t);
+    filter.frequency.exponentialRampToValueAtTime(160, t+dur);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.3, t+0.15);
+    gain.gain.linearRampToValueAtTime(0.0001, t+dur);
+    src.connect(filter); filter.connect(gain); gain.connect(masterGain);
+    src.start(t); src.stop(t+dur+0.02);
+    [200,480,760,1000].forEach(ms=> setTimeout(playBubble, ms));
+  }
+
+  function vibrate(ms){ if(navigator.vibrate){ try{ navigator.vibrate(ms); }catch(e){} } }
+
+  document.getElementById('muteBtn').addEventListener('click', (e)=>{
+    muted = !muted;
+    e.currentTarget.textContent = muted ? '🔇' : '🔈';
+  });
+
+  // ---------- intro / pour ----------
+  const intro = document.getElementById('intro');
+  intro.addEventListener('click', ()=>{
+    ensureAudio();
+    if(document.documentElement.requestFullscreen){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    } else if(document.documentElement.webkitRequestFullscreen){
+      try{ document.documentElement.webkitRequestFullscreen(); }catch(e){}
+    }
+    pourStart = performance.now();
+    initPoints(); // re-collapse then let physics pour it out
+    playPourIntro();
+    intro.classList.add('hide');
+    setTimeout(()=> intro.style.display='none', 550);
+  }, { once:true });
+
+  // ---------- pointer / touch handling ----------
+  const touches = new Map();
+
+  function getPos(e){ return { x: e.clientX, y: e.clientY }; }
+
+  function nearestPointIndex(x,y){
+    let best=-1, bd=Infinity;
+    for(let i=0;i<points.length;i++){
+      const d = Math.hypot(points[i].x-x, points[i].y-y);
+      if(d<bd){ bd=d; best=i; }
+    }
+    return best;
+  }
+
+  canvas.addEventListener('pointerdown', (e)=>{
+    if(pourStart===null) return; // wait for intro tap
+    canvas.setPointerCapture(e.pointerId);
+    ensureAudio();
+    const p = getPos(e);
+    const idx = nearestPointIndex(p.x, p.y);
+    const distFromCenter = Math.hypot(p.x-centerX, p.y-centerY);
+    const isInterior = distFromCenter < baseRadius*0.6;
+    touches.set(e.pointerId, {
+      x:p.x, y:p.y, px:p.x, py:p.y, t:performance.now(), lastSquelch:0,
+      anchorIdx: idx, snapped:false
+    });
+    if(idx>=0) points[idx].anchored = true;
+    if(isInterior){
+      dimples.push({ x:p.x, y:p.y, start: performance.now() });
+    }
+    playPress();
+    vibrate(10);
+  });
+
+  canvas.addEventListener('pointermove', (e)=>{
+    const tch = touches.get(e.pointerId);
+    if(!tch) return;
+    const p = getPos(e);
+    const now = performance.now();
+    const dist = Math.hypot(p.x - tch.px, p.y - tch.py);
+    const dt = Math.max(now - tch.t, 1);
+    const speed = dist / dt;
+
+    if(now - tch.lastSquelch > 60 && dist > 1.5){
+      playSquelch(Math.min(speed*0.5, 1));
+      tch.lastSquelch = now;
+      vibrate(Math.min(8, 2 + speed*5));
+    }
+    tch.px=p.x; tch.py=p.y; tch.t=now; tch.x=p.x; tch.y=p.y;
+
+    // stretch / snap check
+    if(!tch.snapped && tch.anchorIdx>=0){
+      const anchor = points[tch.anchorIdx];
+      const lag = Math.hypot(tch.x-anchor.x, tch.y-anchor.y);
+      if(lag > baseRadius*SNAP_LAG_RATIO){
+        tch.snapped = true;
+        anchor.anchored = false;
+        anchor.recoilUntil = now + 320;
+        droplets.push({ x:anchor.x, y:anchor.y, vx:(Math.random()-0.5)*1.2, vy: -0.6-Math.random()*0.8, born: now, life: 520 });
+        playSnap();
+        vibrate(18);
+      }
+    }
+  });
+
+  function endTouch(e){
+    const tch = touches.get(e.pointerId);
+    if(tch){
+      if(tch.anchorIdx>=0) points[tch.anchorIdx].anchored = false;
+      touches.delete(e.pointerId);
+      playRelease();
+      vibrate(6);
+    }
+  }
+  canvas.addEventListener('pointerup', endTouch);
+  canvas.addEventListener('pointercancel', endTouch);
+
+  // ---------- physics update ----------
+  function update(dt){
+    const now = performance.now();
+    const breathe = Math.sin((now / BREATHE_PERIOD_MS) * Math.PI*2) * BREATHE_AMP;
+    const influenceR = baseRadius * TOUCH_RADIUS_RAT;
+    const inPour = pourStart!==null && (now-pourStart) < POUR_DURATION;
+    const baseRate = inPour ? POUR_RATE : RETURN_RATE;
+
+    for(const pt of points){
+      const targetR = pt.restR * (1 + breathe);
+      const tx = centerX + targetR*Math.cos(pt.angle);
+      const ty = centerY + targetR*Math.sin(pt.angle);
+
+      const rate = (now < pt.recoilUntil) ? 0.09 : baseRate;
+      pt.x += (tx - pt.x) * rate * dt;
+      pt.y += (ty - pt.y) * rate * dt;
+
+      for(const tch of touches.values()){
+        if(tch.snapped) continue;
+        const dx = tch.x - pt.x, dy = tch.y - pt.y;
+        const d = Math.hypot(dx,dy) || 0.0001;
+        if(d < influenceR){
+          const f = (1 - d/influenceR);
+          pt.x += dx * f * PULL_RATE * dt;
+          pt.y += dy * f * PULL_RATE * dt;
+        }
+      }
+    }
+
+    // droplets
+    for(let i=droplets.length-1;i>=0;i--){
+      const dr = droplets[i];
+      dr.x += dr.vx*dt; dr.y += dr.vy*dt; dr.vy += 0.06*dt;
+      if(now - dr.born > dr.life) droplets.splice(i,1);
+    }
+    // dimples
+    for(let i=dimples.length-1;i>=0;i--){
+      if(now - dimples[i].start > 900) dimples.splice(i,1);
+    }
+  }
+
+  // ---------- render ----------
+  function midpoint(a,b){ return { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }; }
+
+  function blobPath(){
+    ctx.beginPath();
+    let p0 = points[points.length-1];
+    let p1 = points[0];
+    let m = midpoint(p0,p1);
+    ctx.moveTo(m.x, m.y);
+    for(let i=0;i<points.length;i++){
+      p1 = points[i];
+      const p2 = points[(i+1) % points.length];
+      const m2 = midpoint(p1,p2);
+      ctx.quadraticCurveTo(p1.x, p1.y, m2.x, m2.y);
+    }
+    ctx.closePath();
+  }
+
+  function rgba(c, a){ return `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${a})`; }
+
+  function drawJar(){
+    const jw = baseRadius*2.5, jh = baseRadius*2.15;
+    const jx = centerX - jw/2, jy = centerY - jh/2 + baseRadius*0.32;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(jx, jy, jw, jh, 22) : ctx.rect(jx, jy, jw, jh);
+    ctx.stroke();
+    // glass highlight strip
+    const g = ctx.createLinearGradient(jx, jy, jx+jw*0.18, jy);
+    g.addColorStop(0,'rgba(255,255,255,0.10)');
+    g.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(jx+6, jy+6, jw*0.14, jh-12);
+    ctx.restore();
+  }
+
+  function drawStrings(){
+    for(const tch of touches.values()){
+      if(tch.snapped || tch.anchorIdx<0) continue;
+      const anchor = points[tch.anchorIdx];
+      const lag = Math.hypot(tch.x-anchor.x, tch.y-anchor.y);
+      if(lag < baseRadius*STRING_VISIBLE_R) continue;
+      const steps = 10;
+      for(let i=0;i<steps;i++){
+        const f = i/(steps-1);
+        const x = anchor.x + (tch.x-anchor.x)*f;
+        const y = anchor.y + (tch.y-anchor.y)*f;
+        const r = baseRadius*0.20*(1-f) + baseRadius*0.022;
+        ctx.beginPath();
+        ctx.fillStyle = rgba(current, 0.92 - f*0.15);
+        ctx.ellipse(x,y,r,r,0,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function render(){
+    ctx.fillStyle = '#0B0E15';
+    ctx.fillRect(0,0,W,H);
+
+    drawJar();
+    drawStrings();
+
+    blobPath();
+    const grad = ctx.createRadialGradient(
+      centerX - baseRadius*0.3, centerY - baseRadius*0.36, baseRadius*0.08,
+      centerX, centerY, baseRadius*1.3
+    );
+    grad.addColorStop(0,   rgba({r:Math.min(255,current.r+38), g:Math.min(255,current.g+38), b:Math.min(255,current.b+38)}, 1));
+    grad.addColorStop(0.5, rgba(current, 1));
+    grad.addColorStop(0.85, rgba({r:current.r*0.62, g:current.g*0.62, b:current.b*0.68}, 1));
+    grad.addColorStop(1,   rgba({r:current.r*0.4, g:current.g*0.4, b:current.b*0.46}, 1));
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba({r:255,g:255,b:255}, 0.08);
+    ctx.stroke();
+
+    // crunchy flecks, clipped to blob
+    if(texture==='crunchy'){
+      ctx.save();
+      blobPath(); ctx.clip();
+      for(const fl of flecks){
+        const x = centerX + fl.ux*baseRadius;
+        const y = centerY + fl.uy*baseRadius;
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(255,250,232,0.55)';
+        ctx.ellipse(x,y, baseRadius*0.024*fl.s, baseRadius*0.018*fl.s, 0,0,Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // poke dimples
+    const now = performance.now();
+    for(const dm of dimples){
+      const t = (now - dm.start)/900;
+      if(t>1) continue;
+      const alpha = (1-t)*0.32;
+      const r = baseRadius*(0.18 + t*0.08);
+      const g = ctx.createRadialGradient(dm.x,dm.y,0, dm.x,dm.y,r);
+      g.addColorStop(0, `rgba(0,0,0,${alpha})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(dm.x,dm.y,r,r,0,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    // ambient gloss
+    ctx.save();
+    ctx.filter = 'blur(10px)';
+    const gloss = ctx.createRadialGradient(
+      centerX - baseRadius*0.34, centerY - baseRadius*0.4, 0,
+      centerX - baseRadius*0.34, centerY - baseRadius*0.4, baseRadius*0.45
+    );
+    gloss.addColorStop(0, 'rgba(255,255,255,0.32)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gloss;
+    ctx.beginPath();
+    ctx.ellipse(centerX - baseRadius*0.34, centerY - baseRadius*0.4, baseRadius*0.4, baseRadius*0.28, 0,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    // wet glint under fingers
+    for(const tch of touches.values()){
+      ctx.save();
+      ctx.filter = 'blur(4px)';
+      const g2 = ctx.createRadialGradient(tch.x,tch.y,0, tch.x,tch.y, baseRadius*0.16);
+      g2.addColorStop(0,'rgba(255,255,255,0.5)');
+      g2.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.ellipse(tch.x,tch.y, baseRadius*0.14, baseRadius*0.1, 0,0,Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // flung droplets
+    for(const dr of droplets){
+      const t = (now - dr.born)/dr.life;
+      if(t>1) continue;
+      ctx.beginPath();
+      ctx.fillStyle = rgba(current, (1-t)*0.9);
+      ctx.ellipse(dr.x,dr.y, baseRadius*0.05*(1-t*0.5), baseRadius*0.05*(1-t*0.5), 0,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function tick(now){
+    const dt = Math.min((now-last)/16.67, 2.2);
+    last = now;
+    update(dt);
+    lerpColor();
+    render();
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+})();
+</script>
+</body>
+</html>
